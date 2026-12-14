@@ -6,7 +6,7 @@ import { isPendingSubmission, submissionStatus } from '../../lib/submissionStatu
 import { Eye } from 'lucide-react';
 import { ActivityItem, buildActivities, fetchRecentSpinWins } from '../../lib/activity';
 import { Send, Gift, ArrowUpRight } from 'lucide-react';
-import { Users, Database, CreditCard, Loader2, CheckCircle, Mail, Settings, Wallet, ClipboardList, LogOut, ChevronRight, User as UserIcon, SlidersHorizontal, X, RotateCcw, Clock, Banknote, Ban } from 'lucide-react';
+import { Users, Database, CreditCard, Loader2, CheckCircle, Mail, Settings, Wallet, ClipboardList, LogOut, ChevronRight, User as UserIcon, SlidersHorizontal, X, RotateCcw, Clock, Banknote, Ban, Search } from 'lucide-react';
 
 interface AdminPanelProps {
   submissions: any[];
@@ -65,10 +65,12 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
   onSaveSettings
 }) => {
   const [savingSettings, setSavingSettings] = useState(false);
-  // Filter status halaman Setor (modal): pending / review / paid / ditolak
+  // Card Filter & Pencarian halaman Setor: filter status + kolom pencarian
   const [statusFilter, setStatusFilter] = useState<SetorStatus[]>(DEFAULT_SETOR_FILTER);
   const [draftFilter, setDraftFilter] = useState<SetorStatus[]>(DEFAULT_SETOR_FILTER);
-  const [filterOpen, setFilterOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [draftQuery, setDraftQuery] = useState('');
+  const [panelOpen, setPanelOpen] = useState(false);
   // Nama pengirim setoran: peta userId -> nama (fallback prefix email)
   const [senderNames, setSenderNames] = useState<Record<string, string>>({});
   useEffect(() => {
@@ -86,13 +88,13 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
     fetchRecentSpinWins().then(rows => { if (alive) setSpinWins(rows); });
     return () => { alive = false; };
   }, [activeTab]);
-  // Tutup modal filter dengan tombol Escape
+  // Tutup card Filter & Pencarian dengan tombol Escape
   useEffect(() => {
-    if (!filterOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setFilterOpen(false); };
+    if (!panelOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPanelOpen(false); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [filterOpen]);
+  }, [panelOpen]);
   const nameOf = (id?: string, fallbackEmail?: string) => senderNames[id || ''] || String(fallbackEmail || '').split('@')[0] || 'User';
   const activities: ActivityItem[] = buildActivities(submissions, withdrawRequests, spinWins, nameOf).slice(0, 8);
 
@@ -146,15 +148,37 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
     paid: submissions.filter((s: any) => s.status === 'paid').length,
     rejected: submissions.filter((s: any) => s.status === 'rejected').length,
   }), [submissions]);
-  const visibleSubmissions = useMemo(() => submissions
-    .filter((s: any) => statusFilter.includes(s.status))
-    .sort((a: any, b: any) => toTime(b.timestamp) - toTime(a.timestamp)), [submissions, statusFilter]);
-  const isDefaultFilter = statusFilter.length === DEFAULT_SETOR_FILTER.length
+  const visibleSubmissions = useMemo(() => {
+    const query = searchQuery.trim().toLocaleLowerCase();
+    return submissions
+      .filter((s: any) => statusFilter.includes(s.status))
+      .filter((s: any) => {
+        if (!query) return true;
+        const searchable = [
+          s.email, s.userEmail, s.userName, senderNames[s.userId], senderName(s),
+          s.password, s.id, s.status, submissionStatus(s.status).label,
+        ].filter(Boolean).join(' ').toLocaleLowerCase();
+        return searchable.includes(query);
+      })
+      .sort((a: any, b: any) => toTime(b.timestamp) - toTime(a.timestamp));
+  }, [submissions, statusFilter, searchQuery, senderNames]);
+  const isDefaultStatusFilter = statusFilter.length === DEFAULT_SETOR_FILTER.length
     && DEFAULT_SETOR_FILTER.every(s => statusFilter.includes(s));
-  const openFilter = () => { setDraftFilter(statusFilter); setFilterOpen(true); };
+  const isDefaultFilter = isDefaultStatusFilter && searchQuery.trim() === '';
+  const openFilter = () => { setDraftFilter(statusFilter); setDraftQuery(searchQuery); setPanelOpen(true); };
   const toggleDraft = (s: SetorStatus) => setDraftFilter(d => d.includes(s) ? d.filter(x => x !== s) : [...d, s]);
-  const applyFilter = () => { if (draftFilter.length === 0) return; setStatusFilter(draftFilter); setFilterOpen(false); };
-  const resetFilter = () => { setStatusFilter(DEFAULT_SETOR_FILTER); setDraftFilter(DEFAULT_SETOR_FILTER); };
+  const applyFilter = () => {
+    if (draftFilter.length === 0) return;
+    setStatusFilter(draftFilter);
+    setSearchQuery(draftQuery.trim());
+    setPanelOpen(false);
+  };
+  const resetFilter = () => {
+    setStatusFilter(DEFAULT_SETOR_FILTER);
+    setDraftFilter(DEFAULT_SETOR_FILTER);
+    setSearchQuery('');
+    setDraftQuery('');
+  };
   const pendingWithdraws = withdrawRequests.filter((w: any) => w.status === 'process');
 
   if (activeTab === 'dashboard') {
@@ -379,9 +403,11 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
             className="flex items-center gap-2 px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl text-xs font-bold text-gray-700 shadow-sm hover:bg-gray-50 active:scale-95 transition flex-shrink-0"
           >
             <SlidersHorizontal size={16} className="text-blue-600" />
-            Filter
+            Filter & Cari
             {!isDefaultFilter && (
-              <span className="bg-blue-600 text-white text-[10px] font-black rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center">{statusFilter.length}</span>
+              <span className="bg-blue-600 text-white text-[10px] font-black rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center">
+                {isDefaultStatusFilter ? <Search size={10} /> : statusFilter.length}
+              </span>
             )}
           </button>
         </div>
@@ -389,9 +415,14 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
         {/* Chip filter aktif (di luar default) */}
         {!isDefaultFilter && (
           <div className="flex flex-wrap items-center gap-1.5">
-            {SETOR_FILTER_OPTIONS.filter(o => statusFilter.includes(o.key)).map(o => (
+            {!isDefaultStatusFilter && SETOR_FILTER_OPTIONS.filter(o => statusFilter.includes(o.key)).map(o => (
               <span key={o.key} className={`px-2.5 py-1 rounded-full border text-[10px] font-black uppercase ${o.chip}`}>{o.label}</span>
             ))}
+            {searchQuery.trim() && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-blue-200 bg-blue-50 text-[10px] font-bold text-blue-700 max-w-full">
+                <Search size={11} className="flex-shrink-0" /><span className="truncate">“{searchQuery}”</span>
+              </span>
+            )}
             <button onClick={resetFilter} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gray-100 text-gray-500 text-[10px] font-black uppercase hover:bg-gray-200 transition">
               <RotateCcw size={11} /> Reset
             </button>
@@ -401,7 +432,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
         {visibleSubmissions.length === 0 ? (
           <div className="bg-white p-10 rounded-2xl shadow-lg border border-gray-100 text-center space-y-3">
             <p className="text-gray-400 text-sm font-bold">
-              {isDefaultFilter ? 'Tidak ada setoran yang menunggu diproses' : 'Tidak ada data dengan status yang dipilih'}
+              {isDefaultFilter ? 'Tidak ada setoran yang menunggu diproses' : searchQuery.trim() ? `Tidak ada setoran yang cocok dengan “${searchQuery}”` : 'Tidak ada data dengan status yang dipilih'}
             </p>
             {!isDefaultFilter && (
               <button onClick={resetFilter} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold">
@@ -499,17 +530,32 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
           </div>
         )}
 
-        {/* Modal filter status data setoran */}
-        {filterOpen && (
-          <div className="fixed inset-0 z-[2000] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="filter-setoran-title" onClick={() => setFilterOpen(false)}>
+        {/* Satu card modal untuk pencarian dan filter status data setoran */}
+        {panelOpen && (
+          <div className="fixed inset-0 z-[2000] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="filter-setoran-title" onClick={() => setPanelOpen(false)}>
             <div className="bg-white w-full max-w-md rounded-t-[2rem] sm:rounded-3xl shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
               <div className="bg-blue-600 p-5 flex items-center justify-between text-white">
                 <h3 id="filter-setoran-title" className="font-black text-sm uppercase tracking-widest flex items-center gap-2">
-                  <SlidersHorizontal size={18} /> Filter Data Setoran
+                  <SlidersHorizontal size={18} /> Filter & Cari Setoran
                 </h3>
-                <button onClick={() => setFilterOpen(false)} className="p-1.5 rounded-full hover:bg-white/10" aria-label="Tutup filter"><X size={18} /></button>
+                <button onClick={() => setPanelOpen(false)} className="p-1.5 rounded-full hover:bg-white/10" aria-label="Tutup filter dan pencarian"><X size={18} /></button>
               </div>
               <div className="p-5 space-y-3">
+                <div>
+                  <label htmlFor="setoran-search" className="block text-xs font-bold text-gray-600 mb-1.5">Cari data setoran</label>
+                  <div className="relative">
+                    <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <input
+                      id="setoran-search"
+                      type="search"
+                      value={draftQuery}
+                      onChange={e => setDraftQuery(e.target.value)}
+                      placeholder="Cari email, nama, password, atau ID"
+                      className="w-full pl-9 pr-3 py-3 rounded-xl border border-gray-200 bg-gray-50 text-sm text-gray-800 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    />
+                  </div>
+                  <p className="mt-1 text-[10px] text-gray-400">Pencarian mencocokkan email, nama pengirim, password, dan ID setoran.</p>
+                </div>
                 <p className="text-xs text-gray-500 leading-relaxed">Pilih status tugas yang ingin ditampilkan di halaman Setor.</p>
                 {SETOR_FILTER_OPTIONS.map(o => {
                   const checked = draftFilter.includes(o.key);
@@ -526,7 +572,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                   );
                 })}
                 <div className="flex gap-2 pt-1">
-                  <button onClick={() => setDraftFilter(DEFAULT_SETOR_FILTER)} className="flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl border border-gray-200 text-gray-600 text-sm font-bold hover:bg-gray-50">
+                  <button onClick={() => { setDraftFilter(DEFAULT_SETOR_FILTER); setDraftQuery(''); }} className="flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl border border-gray-200 text-gray-600 text-sm font-bold hover:bg-gray-50">
                     <RotateCcw size={15} /> Reset
                   </button>
                   <button onClick={applyFilter} disabled={draftFilter.length === 0} className="flex-1 py-3 rounded-xl bg-blue-600 text-white text-sm font-bold disabled:bg-gray-200 disabled:text-gray-400">
