@@ -1,24 +1,25 @@
-# Admin: Modal Filter Status di Halaman Setor
+# Admin: Modal Filter & Pencarian di Halaman Setor
 
 Tanggal: 2026-12-14 · Branch: `arena/5f8fc986-jobgmail`
 
 ## Kebutuhan
-Pada halaman **Setor** admin panel, data tugas hanya menampilkan yang masih menunggu diproses (pending + review). Data berstatus **paid** tidak bisa dilihat/difilter dari halaman ini. Ditambahkan **modal filter status** agar admin bisa menampilkan data tugas per status: **Pending, Review, Paid** (plus Ditolak).
+Halaman **Setor** admin panel menyediakan filter status untuk melihat setoran Pending, Review, Paid, dan Ditolak. Ditambahkan pencarian data tertentu dan digabungkan dengan filter status dalam satu card/modal.
 
 ## Implementasi
 | Area | File | Perubahan |
 |---|---|---|
-| Halaman Setor | `src/components/admin/AdminPanel.tsx` | Tombol **Filter** (ikon `SlidersHorizontal`) di samping judul "Data Setoran User" membuka modal filter. Modal berisi checkbox multi-pilih per status — Pending (`process`), Review (`review`), Paid (`paid`), Ditolak (`rejected`) — masing-masing dengan ikon, deskripsi, dan jumlah data. Tombol **Reset** (kembali ke default) & **Terapkan Filter (n)**; tombol Terapkan nonaktif bila tidak ada status dipilih. Modal mengikuti pola modal yang sudah ada (`fixed inset-0 z-[2000] bg-black/60 backdrop-blur-sm`, bottom-sheet di mobile, `role="dialog"`), bisa ditutup lewat backdrop, tombol X, atau tombol Escape. |
-| Daftar data | `src/components/admin/AdminPanel.tsx` | Daftar kini memakai `visibleSubmissions` = semua `submissions` yang statusnya terpilih (sebelumnya hanya pending). Default filter = Pending + Review sehingga tampilan awal tidak berubah. Urutan: terbaru dulu (`timestamp` desc). |
-| Indikator filter aktif | `src/components/admin/AdminPanel.tsx` | Bila filter di luar default: badge jumlah status di tombol Filter + chip status aktif berwarna + tombol Reset. Sub-judul menampilkan "N data ditampilkan dari M total". Empty state menyesuaikan (teks lama untuk default, teks + tombol Reset Filter untuk filter kustom). |
-| Kartu Paid/Ditolak | `src/components/admin/AdminPanel.tsx` | Kartu berstatus final tidak lagi kosong di bagian bawah: Paid menampilkan "Sudah dibayar · tanggal" (`paidAt`), Ditolak menampilkan "Ditolak · alasan" (`reason`). Tombol aksi (Review/Set Paid/Tolak) tetap hanya untuk pending/review. Ditambah baris "Disetor" (`timestamp`, format WIB) di kotak info kartu. |
+| Card Filter & Cari | `src/components/admin/AdminPanel.tsx` | Tombol **Filter & Cari** di samping judul membuka satu modal yang memuat input pencarian serta checkbox multi-pilih per status — Pending (`process`), Review (`review`), Paid (`paid`), Ditolak (`rejected`) — dengan ikon, deskripsi, dan jumlah data. Pencarian mencocokkan email setoran, nama/email pengirim, password, ID, dan label status. Modal mengikuti pola aplikasi (backdrop blur, bottom-sheet mobile, `role="dialog"`) dan dapat ditutup lewat backdrop, X, atau Escape. |
+| Daftar data | `src/components/admin/AdminPanel.tsx` | Daftar difilter berdasarkan status dan query pencarian, lalu diurutkan terbaru (`timestamp` desc). Default status tetap Pending + Review, pencarian kosong. |
+| Terapkan & reset | `src/components/admin/AdminPanel.tsx` | Draft query dan status diterapkan bersamaan melalui **Terapkan Filter**; menutup modal membatalkan perubahan draft. Reset mengembalikan status default dan mengosongkan pencarian. |
+| Indikator dan empty state | `src/components/admin/AdminPanel.tsx` | Badge tombol menandai filter/pencarian aktif. Chip menampilkan status kustom dan query aktif. Subjudul menampilkan jumlah hasil dari total data; empty state membedakan hasil pencarian kosong dari status tanpa data. |
+| Kartu Paid/Ditolak | `src/components/admin/AdminPanel.tsx` | Paid menampilkan "Sudah dibayar · tanggal", Ditolak menampilkan "Ditolak · alasan". Tombol aksi tetap hanya untuk Pending/Review. Baris "Disetor" memakai format WIB. |
 
-## Keputusan (ADR ringkas)
-- **Multi-pilih (checkbox), bukan single-select**: default lama adalah kombinasi Pending + Review; multi-pilih mempertahankan perilaku itu sekaligus memungkinkan kombinasi lain (mis. hanya Paid, atau Pending + Review + Paid).
-- **Ditolak ikut dimasukkan** sebagai opsi ke-4 (default tidak terpilih) agar filter status lengkap dan "semua status" tidak ambigu.
-- **Tanpa perubahan skema/migrasi**: `submissions` yang diterima AdminPanel sudah memuat semua status dari `history` semua user; filter dilakukan di klien.
-- **Draft + Terapkan**: perubahan di modal tidak langsung mengubah daftar sampai "Terapkan Filter" ditekan; menutup modal (backdrop/X/Escape) membatalkan perubahan.
+## Keputusan
+- Multi-pilih checkbox menjaga perilaku default lama (Pending + Review) sekaligus memungkinkan kombinasi status lain.
+- Ditolak tersedia sebagai opsi keempat, default tidak terpilih.
+- Pencarian dan filter status tinggal dalam satu modal dan diterapkan bersama.
+- Tidak ada perubahan skema/database: semua data status sudah tersedia dalam `submissions` dari riwayat pengguna.
 
 ## Validasi
-- `tsc --noEmit`: 26 error, sama dengan baseline (tidak bertambah, tidak ada error di `AdminPanel.tsx`).
-- `vite build` sukses.
+- `npm run build` berhasil.
+- `npx tsc --noEmit` diuji; bandingkan dengan baseline yang sebelumnya memiliki 26 error, tanpa error baru di `AdminPanel.tsx`.
